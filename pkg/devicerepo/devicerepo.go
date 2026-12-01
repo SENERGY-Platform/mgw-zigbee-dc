@@ -17,7 +17,9 @@
 package devicerepo
 
 import (
+	"context"
 	"fmt"
+	repomodel "github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"slices"
 	"strings"
 	"sync"
@@ -48,8 +50,10 @@ type Auth interface {
 }
 
 func New(config configuration.Config, auth Auth) (*DeviceRepo, error) {
-	repoclient := client.NewClient(config.DeviceRepositoryUrl, func() (token string, err error) {
-		return auth.EnsureAccess(config)
+	repoclient := client.NewClient(config.DeviceRepositoryUrl, client.Options{
+		OptionalAuthTokenForApiGatewayRequest: func() (token string, err error) {
+			return auth.EnsureAccess(config)
+		},
 	})
 	return NewWithDependencies(config, auth, repoclient)
 }
@@ -86,7 +90,7 @@ func (this *DeviceRepo) getDeviceFromRepo(deviceId string) (device models.Device
 	if err != nil {
 		return device, false, err
 	}
-	list, err, _ := this.repoclient.ListDevices(token, client.DeviceListOptions{LocalIds: []string{deviceId}})
+	list, err, _ := this.repoclient.ListDevices(context.Background(), token, repomodel.DeviceListOptions{LocalIds: []string{deviceId}})
 	if err != nil {
 		return device, false, err
 	}

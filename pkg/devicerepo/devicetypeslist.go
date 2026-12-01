@@ -17,9 +17,10 @@
 package devicerepo
 
 import (
+	"context"
+	repomodel "github.com/SENERGY-Platform/device-repository/v3/lib/model"
 	"time"
 
-	"github.com/SENERGY-Platform/device-repository/v3/lib/client"
 	"github.com/SENERGY-Platform/mgw-zigbee-dc/pkg/model"
 )
 
@@ -54,7 +55,7 @@ func (this *DeviceRepo) getDeviceTypeListFromPlatform() (result []model.DeviceTy
 	if err != nil {
 		return result, err
 	}
-	list, _, err, _ := this.repoclient.ListDeviceTypesV3(token, client.DeviceTypeListOptions{
+	list, _, err, _ := this.repoclient.ListDeviceTypesV3(context.Background(), token, repomodel.DeviceTypeListOptions{
 		Limit:         9999,
 		Offset:        0,
 		AttributeKeys: []string{AttributeUsedForZigbee},
