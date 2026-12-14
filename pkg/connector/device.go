@@ -62,6 +62,10 @@ func (this *Connector) startDeviceHandling(ctx context.Context, wg *sync.WaitGro
 			case <-retry:
 				failed, recovered, err = this.handleDeviceInfoUpdates(failed, failed)
 				delay = min(2*delay, deviceRetryMaxDelay)
+			case <-this.availabilitySignal:
+				// leaves the devices to retry and their timer alone
+				this.applyAvailabilityChanges()
+				continue
 			}
 			if len(recovered) > 0 {
 				this.refreshEventValues(wg, recovered)
@@ -162,14 +166,14 @@ func (this *Connector) handleDeviceInfoUpdate(device model.ZigbeeDeviceInfo) *De
 			result.Retry = true
 			return result.WithErr(err)
 		}
-		deviceState := this.getDeviceState(device)
-		this.storeDeviceState(device.IeeeAddress, deviceState)
-		err = this.mgw.SetDevice(deviceId, mgw.DeviceInfo{
+		info := mgw.DeviceInfo{
 			Name:       deviceName,
-			State:      deviceState,
+			State:      this.getDeviceState(device),
 			DeviceType: deviceTypeId,
 			Attributes: this.deviceAttributes,
-		})
+		}
+		this.storeRegisteredDevice(device, info)
+		err = this.mgw.SetDevice(deviceId, info)
 		if err != nil {
 			this.config.GetLogger().Error("unable to set device", "deviceIeeeAddress", device.IeeeAddress, "error", err)
 			return result.WithErr(err)
@@ -216,22 +220,29 @@ func isValidDevice(device model.ZigbeeDeviceInfo) bool {
 	return true
 }
 
-func (this *Connector) storeDeviceState(ieeeAddr string, state mgw.State) {
-	this.devicestateMux.Lock()
-	defer this.devicestateMux.Unlock()
-	this.devicestate[ieeeAddr] = state
+// registeredDevice is a device as it was last sent to the device-manager
+type registeredDevice struct {
+	device model.ZigbeeDeviceInfo
+	info   mgw.DeviceInfo
 }
 
-func (this *Connector) getStoredDeviceState(ieeeAddr string) (state mgw.State, ok bool) {
-	this.devicestateMux.Lock()
-	defer this.devicestateMux.Unlock()
-	state, ok = this.devicestate[ieeeAddr]
+func (this *Connector) storeRegisteredDevice(device model.ZigbeeDeviceInfo, info mgw.DeviceInfo) {
+	this.stateMux.Lock()
+	defer this.stateMux.Unlock()
+	this.registered[device.IeeeAddress] = registeredDevice{device: device, info: info}
+}
+
+func (this *Connector) getRegisteredDevice(ieeeAddress string) (result registeredDevice, ok bool) {
+	this.stateMux.Lock()
+	defer this.stateMux.Unlock()
+	result, ok = this.registered[ieeeAddress]
 	return
 }
 
-func (this *Connector) deviceIsOnline(ieeeAddress string) bool {
-	state, _ := this.getStoredDeviceState(ieeeAddress)
-	return state == mgw.Online
+// deviceIsRegistered tells whether the device was sent to the device-manager, online or offline
+func (this *Connector) deviceIsRegistered(ieeeAddress string) bool {
+	_, ok := this.getRegisteredDevice(ieeeAddress)
+	return ok
 }
 
 func (this *Connector) getDeviceId(device model.ZigbeeDeviceInfo) string {
@@ -249,12 +260,13 @@ func (this *Connector) getDeviceName(device model.ZigbeeDeviceInfo) string {
 	return device.FriendlyName
 }
 
+// getDeviceState is offline for a disabled device and for one zigbee2mqtt reports offline; without an
+// availability from zigbee2mqtt, as with availability switched off in its configuration, the device is online
 func (this *Connector) getDeviceState(device model.ZigbeeDeviceInfo) mgw.State {
-	if device.Disabled {
+	if device.Disabled || this.getAvailability(device.IeeeAddress) == model.ZigbeeAvailabilityOffline {
 		return mgw.Offline
-	} else {
-		return mgw.Online
 	}
+	return mgw.Online
 }
 
 func (this *Connector) getDeviceTypeId(device model.ZigbeeDeviceInfo) (dtId string, err error) {

@@ -127,7 +127,7 @@ func TestDeviceRetryWhileRepositoryIsDown(t *testing.T) {
 			config:             configuration.Config{DeviceIdPrefix: "zigbee:"},
 			deviceupdatebuffer: make(chan []model.ZigbeeDeviceInfo, 10),
 			devicerepo:         repo,
-			devicestate:        map[string]mgw.State{},
+			registered:         map[string]registeredDevice{},
 			mgw:                mgwClient,
 			zigbee:             zb,
 		}

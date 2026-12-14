@@ -507,4 +507,17 @@ func TestIntegration(t *testing.T) {
 			t.Log(string(expectedJson))
 		}
 	})
+
+	t.Run("availability", func(t *testing.T) {
+		const offlineSet = "{\"method\":\"set\",\"device_id\":\"zigbee:0x00178801020a70e7\",\"data\":{\"name\":\"Hue Ingo\",\"state\":\"offline\",\"device_type\":\"dt-id\"}}"
+		const onlineSet = "{\"method\":\"set\",\"device_id\":\"zigbee:0x00178801020a70e7\",\"data\":{\"name\":\"Hue Ingo\",\"state\":\"online\",\"device_type\":\"dt-id\"}}"
+		zigbeemock.SetAvailability(deviceId, "offline")
+		time.Sleep(time.Second)
+		zigbeemock.SetAvailability(deviceId, "online")
+		time.Sleep(time.Second)
+		expected := []string{onlineSet, onlineSet, offlineSet, onlineSet}
+		if actual := getMessages()["device-manager/device/mgw-zigbee-dc"]; !reflect.DeepEqual(actual, expected) {
+			t.Errorf("\n%#v\n%#v\n", expected, actual)
+		}
+	})
 }

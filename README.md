@@ -37,6 +37,12 @@ The 'auth_endpoint' config field can/should be left empty if this component is u
 
 A device whose device-type can not be read from the device-repository (e.g. the mgw mirror is restarting) is not registered and its events are dropped. Such devices are handled again after 1s, the delay doubling up to 1m, until the device-repository answers or a new device list from zigbee2mqtt arrives; once registered, their current values are requested from zigbee2mqtt. A device without matching device-type is not retried.
 
+### Device State
+
+A device is reported `offline` to the device-manager if it is disabled in zigbee2mqtt or if zigbee2mqtt publishes `{"state":"offline"}` (or the plain text `offline` of older versions) on `<prefix><friendly_name>/availability`; otherwise it is `online`. Every change of the availability is reported, and the device list from zigbee2mqtt does not set such a device online again. A non-retained message of a device reported offline sets it `online`, and events of a registered, enabled device are forwarded whatever its availability.
+
+zigbee2mqtt publishes the availability only with `availability.enabled: true` in its configuration (env `ZIGBEE2MQTT_CONFIG_AVAILABILITY_ENABLED=true`; off by default). Without it every enabled device stays `online`, as before. Mains-powered devices are then pinged after 10 minutes without a message, battery devices count as offline after 25 hours (ref https://www.zigbee2mqtt.io/guide/configuration/device-availability.html).
+
 ### Command Acknowledgement
 
 - `COMMAND_ACK_TIMEOUT` (json `command_ack_timeout`, default `30s`)

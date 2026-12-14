@@ -26,6 +26,17 @@ var ErrNoValueFound = errors.New("no value found")
 var ErrNotReady = errors.New("not ready")
 var NoMatchingDeviceTypeFound = errors.New("unable to find matching device type")
 
+// ZigbeeAvailability is what zigbee2mqtt publishes on <friendly_name>/availability, if availability is
+// enabled in its configuration
+// ref https://www.zigbee2mqtt.io/guide/configuration/device-availability.html
+type ZigbeeAvailability string
+
+const ZigbeeAvailabilityOnline ZigbeeAvailability = "online"
+const ZigbeeAvailabilityOffline ZigbeeAvailability = "offline"
+
+// ZigbeeAvailabilityUnknown stands for a removed retained availability message
+const ZigbeeAvailabilityUnknown ZigbeeAvailability = ""
+
 type ZigbeeDeviceInfo struct {
 	IeeeAddress        string                     `json:"ieee_address"`
 	FriendlyName       string                     `json:"friendly_name"`

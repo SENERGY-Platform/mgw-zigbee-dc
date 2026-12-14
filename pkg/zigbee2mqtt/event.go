@@ -19,6 +19,7 @@ package zigbee2mqtt
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/SENERGY-Platform/mgw-zigbee-dc/pkg/model"
@@ -41,6 +42,10 @@ func (this *Client) eventHandler(client paho.Client, message paho.Message) {
 		return
 	}
 	deviceName := strings.TrimPrefix(topic, this.config.ZigbeeMqttTopicPrefix)
+	if name, ok := strings.CutSuffix(deviceName, availabilityTopicSuffix); ok {
+		this.availabilityHandler(name, message.Payload())
+		return
+	}
 	device, err := this.register.GetByFriendlyName(nil, deviceName)
 	if errors.Is(err, model.ErrNotFound) {
 		return
@@ -57,6 +62,48 @@ func (this *Client) eventHandler(client paho.Client, message paho.Message) {
 	defer this.valueMux.Unlock()
 	this.values[device.IeeeAddress] = message.Payload()
 	this.connector.Event(device, message.Payload())
+}
+
+const availabilityTopicSuffix = "/availability"
+
+// availabilityHandler passes the availability of a known device on; groups have an availability topic too,
+// but are not in the register
+func (this *Client) availabilityHandler(deviceName string, payload []byte) {
+	device, err := this.register.GetByFriendlyName(nil, deviceName)
+	if errors.Is(err, model.ErrNotFound) {
+		return
+	}
+	if err != nil {
+		this.config.GetLogger().Error("unable to get friendly device name", "deviceName", deviceName, "error", err)
+		return
+	}
+	availability, err := parseAvailability(payload)
+	if err != nil {
+		this.config.GetLogger().Warn("ignore availability message", "deviceIeeeAddress", device.IeeeAddress, "error", err)
+		return
+	}
+	this.connector.Availability(device, availability)
+}
+
+// parseAvailability reads {"state":"online"} as zigbee2mqtt publishes it since 2.0, and the plain text
+// "online" of older versions with legacy_availability_payload; an empty payload removes a retained message
+func parseAvailability(payload []byte) (model.ZigbeeAvailability, error) {
+	state := strings.TrimSpace(string(payload))
+	if state == "" {
+		return model.ZigbeeAvailabilityUnknown, nil
+	}
+	msg := struct {
+		State string `json:"state"`
+	}{}
+	if json.Unmarshal(payload, &msg) == nil {
+		state = msg.State
+	}
+	switch availability := model.ZigbeeAvailability(state); availability {
+	case model.ZigbeeAvailabilityOnline, model.ZigbeeAvailabilityOffline:
+		return availability, nil
+	default:
+		return model.ZigbeeAvailabilityUnknown, fmt.Errorf("unexpected availability payload %q", payload)
+	}
 }
 
 func (this *Client) RefreshEventValues() error {

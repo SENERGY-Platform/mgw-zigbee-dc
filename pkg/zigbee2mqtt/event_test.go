@@ -55,8 +55,9 @@ func (m fakeMessage) Payload() []byte   { return m.payload }
 func (m fakeMessage) Ack()              {}
 
 type recordingConnector struct {
-	events []string
-	states []string
+	events         []string
+	states         []string
+	availabilities []string
 }
 
 func (c *recordingConnector) Event(device model.ZigbeeDeviceInfo, payload []byte) {
@@ -66,6 +67,9 @@ func (c *recordingConnector) StateObserved(ieee string, payload []byte) {
 	c.states = append(c.states, ieee+" "+string(payload))
 }
 func (c *recordingConnector) DeviceInfoUpdate([]model.ZigbeeDeviceInfo) {}
+func (c *recordingConnector) Availability(device model.ZigbeeDeviceInfo, availability model.ZigbeeAvailability) {
+	c.availabilities = append(c.availabilities, device.IeeeAddress+" "+string(availability))
+}
 
 func TestEventHandlerStateObserved(t *testing.T) {
 	device := resources.DeviceInfoExample[1]
@@ -91,5 +95,61 @@ func TestEventHandlerStateObserved(t *testing.T) {
 	}
 	if !reflect.DeepEqual(conn.events, []string{want, want}) {
 		t.Errorf("events (forwarding unchanged, retained included): %#v", conn.events)
+	}
+}
+
+func TestParseAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		payload string
+		want    model.ZigbeeAvailability
+		wantErr bool
+	}{
+		{payload: `{"state":"online"}`, want: model.ZigbeeAvailabilityOnline},
+		{payload: `{"state":"offline"}`, want: model.ZigbeeAvailabilityOffline},
+		{payload: "online", want: model.ZigbeeAvailabilityOnline},
+		{payload: "offline\n", want: model.ZigbeeAvailabilityOffline},
+		{payload: "", want: model.ZigbeeAvailabilityUnknown},
+		{payload: `{"state":"unknown"}`, wantErr: true},
+		{payload: `{}`, wantErr: true},
+		{payload: `"online"`, wantErr: true},
+		{payload: "ON", wantErr: true},
+	} {
+		t.Run(tc.payload, func(t *testing.T) {
+			got, err := parseAvailability([]byte(tc.payload))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error %v, want error %v", err, tc.wantErr)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEventHandlerAvailability(t *testing.T) {
+	device := resources.DeviceInfoExample[1]
+	conn := &recordingConnector{}
+	client := &Client{
+		config:    configuration.Config{ZigbeeMqttTopicPrefix: "zigbee2mqtt/"},
+		register:  NewDeviceRegister(),
+		values:    map[string][]byte{},
+		connector: conn,
+	}
+	client.register.Set(resources.DeviceInfoExample)
+	topic := "zigbee2mqtt/" + device.FriendlyName + "/availability"
+
+	client.eventHandler(nil, fakeMessage{topic: topic, payload: []byte(`{"state":"offline"}`), retained: true})
+	client.eventHandler(nil, fakeMessage{topic: topic, payload: []byte(`{"state":"online"}`)})
+	client.eventHandler(nil, fakeMessage{topic: topic, payload: []byte(`{"state":"nonsense"}`)})
+	client.eventHandler(nil, fakeMessage{topic: topic, payload: nil, retained: true})
+	// a group has an availability topic too, but is not in the register
+	client.eventHandler(nil, fakeMessage{topic: "zigbee2mqtt/some group/availability", payload: []byte(`{"state":"online"}`)})
+
+	want := []string{device.IeeeAddress + " offline", device.IeeeAddress + " online", device.IeeeAddress + " "}
+	if !reflect.DeepEqual(conn.availabilities, want) {
+		t.Errorf("availabilities: %#v", conn.availabilities)
+	}
+	if len(conn.events) != 0 || len(conn.states) != 0 {
+		t.Errorf("availability messages passed as device state: events %#v, states %#v", conn.events, conn.states)
 	}
 }

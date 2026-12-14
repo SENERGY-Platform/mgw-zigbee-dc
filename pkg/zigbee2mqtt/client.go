@@ -42,6 +42,8 @@ type Connector interface {
 	// StateObserved is called for every non-retained state message of a known device; it must not block
 	StateObserved(ieeeAddress string, payload []byte)
 	DeviceInfoUpdate(devices []model.ZigbeeDeviceInfo)
+	// Availability is called for every availability message of a known device, retained ones included; it must not block
+	Availability(device model.ZigbeeDeviceInfo, availability model.ZigbeeAvailability)
 }
 
 func New(ctx context.Context, wg *sync.WaitGroup, config configuration.Config, connector Connector) (*Client, error) {

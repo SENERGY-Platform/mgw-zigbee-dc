@@ -83,7 +83,7 @@ func TestHandleDeviceInfoUpdateSendsAttributes(t *testing.T) {
 	mgwClient := &deviceInfoRecorder{}
 	c := Connector{
 		config:           config,
-		devicestate:      map[string]mgw.State{},
+		registered:       map[string]registeredDevice{},
 		mgw:              mgwClient,
 		devicerepo:       knownDeviceTypeRepo{dtId: "dt1"},
 		deviceAttributes: attributes,

@@ -64,8 +64,10 @@ func (this *Connector) handleEvent(event EventDesc) {
 	}
 }
 
+// eventIsAllowed does not depend on the availability: a device that sends is reachable, and StateObserved
+// sets it online, but possibly after the event got here
 func (this *Connector) eventIsAllowed(event EventDesc) bool {
-	return !event.Device.Disabled && event.Device.Supported && event.Device.InterviewCompleted && this.deviceIsOnline(event.Device.IeeeAddress)
+	return !event.Device.Disabled && event.Device.Supported && event.Device.InterviewCompleted && this.deviceIsRegistered(event.Device.IeeeAddress)
 }
 
 func (this *Connector) getServiceIds(event EventDesc) ([]string, error) {

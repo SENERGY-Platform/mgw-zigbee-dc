@@ -184,6 +184,17 @@ func (this *ZigbeeMock) TriggerEvent(device string, value map[string]interface{}
 	}
 }
 
+// SetAvailability publishes the availability as zigbee2mqtt 2.x does: retained, as {"state":"online"} or {"state":"offline"}
+func (this *ZigbeeMock) SetAvailability(device string, state string) {
+	t := this.mqtt.Publish(this.config.ZigbeeMqttTopicPrefix+device+"/availability", 2, true, `{"state":"`+state+`"}`)
+	t.Wait()
+	err := t.Error()
+	if err != nil {
+		log.Println("ERROR:", err)
+		debug.PrintStack()
+	}
+}
+
 func (this *ZigbeeMock) SendDeviceInfos(infos []model.ZigbeeDeviceInfo) {
 	temp, err := json.Marshal(infos)
 	if err != nil {

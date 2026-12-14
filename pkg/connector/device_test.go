@@ -163,10 +163,9 @@ func TestDeviceTypeCreation(t *testing.T) {
 	config.AuthEndpoint = "will be ignored by auth mock"
 
 	c := Connector{
-		config:         config,
-		devicestate:    map[string]mgw.State{},
-		devicestateMux: sync.Mutex{},
-		zigbee:         &zigbee2mqtt.Client{},
+		config:     config,
+		registered: map[string]registeredDevice{},
+		zigbee:     &zigbee2mqtt.Client{},
 	}
 	c.mgw, err = mgw.New(ctx, wg, config, func() {})
 	if err != nil {
